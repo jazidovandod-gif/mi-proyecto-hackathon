@@ -84,7 +84,18 @@ CREATE TABLE markets (
 );
 
 -- ============================================================
--- 3. TIPOS DE CLIENTE  (segmentación con umbrales de Venado)
+-- 3. CATEGORÍAS DE PRODUCTOS VENADO
+-- ============================================================
+
+CREATE TABLE product_categories (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(80) NOT NULL UNIQUE,
+    description TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================
+-- 4. TIPOS DE CLIENTE  (segmentación con umbrales de Venado)
 -- ============================================================
 
 CREATE TABLE client_types (
@@ -97,17 +108,24 @@ CREATE TABLE client_types (
     default_microtasks      TEXT[]          NOT NULL DEFAULT '{}'
 );
 
+-- Seed directo de Categorías Venado
+INSERT INTO product_categories (name, description) VALUES
+    ('Alimentos Salados', 'Salsas, caldos, conservas'),
+    ('Alimentos Dulces', 'Postres, cereales, bebidas en polvo'),
+    ('Panificación', 'Levaduras, polvos de hornear'),
+    ('Cuidado Personal y del Hogar', 'Limpieza e higiene');
+
 -- Seed directo del PDF de Venado
 INSERT INTO client_types (category, min_purchase_bs, avg_visit_minutes, attention_profile, default_microtasks) VALUES
     ('MAYORISTA',  50000, 28, 'Gestión intermedia; enfoque en volumen y rotación.',
-     ARRAY['Limpieza de espacio', 'Bandeo', 'Colocación POP', 'Conteo de stock', 'Foto evidencia']),
+     ARRAY['Limpieza de espacio', 'Bandeo', 'Colocación POP', 'Conteo de stock', 'Control Vencidos y Dañados', 'Foto evidencia']),
     ('MINORISTA',   5000, 23, 'Foco en capilaridad y orden de estantería básico.',
-     ARRAY['Limpieza de estantería', 'Reposición', 'Bandeo', 'Foto evidencia']),
+     ARRAY['Limpieza de estantería', 'Reposición', 'Bandeo', 'Control Vencidos y Dañados', 'Foto evidencia']),
     ('DETALLISTA',    70, 14, 'Visitas rápidas de reposición puntual.',
-     ARRAY['Reposición puntual', 'Foto evidencia']);
+     ARRAY['Reposición puntual', 'Control Vencidos y Dañados', 'Foto evidencia']);
 
 -- ============================================================
--- 4. PDV — Puntos de Venta  (carga directa del archivo Venado)
+-- 5. PDV — Puntos de Venta  (carga directa del archivo Venado)
 -- ============================================================
 
 CREATE TABLE pdvs (
@@ -170,7 +188,7 @@ CREATE INDEX idx_assignments_pdv         ON pdv_assignments(pdv_id);
 CREATE INDEX idx_assignments_active      ON pdv_assignments(assigned_until) WHERE assigned_until IS NULL;
 
 -- ============================================================
--- 6. MICRO-TAREAS  (catálogo configurable)
+-- 7. MICRO-TAREAS (El checklist a completar)
 -- ============================================================
 
 CREATE TABLE microtasks (
@@ -194,10 +212,11 @@ INSERT INTO microtasks (name, applicable_category, is_required, requires_photo, 
     ('Reposición de producto',    NULL,         TRUE,  FALSE, 2),
     ('Bandeo Minorista',         'MINORISTA',  TRUE,  FALSE, 3),
     ('Reposición puntual',       'DETALLISTA', TRUE,  FALSE, 1),
+    ('Control Vencidos y Dañados',NULL,        FALSE, TRUE,  10),
     ('Foto evidencia',            NULL,         TRUE,  TRUE,  99);
 
 -- ============================================================
--- 7. RUTAS  (generadas por el motor de ruteo)
+-- 8. RUTAS (Asignación diaria de PDVs al reponedor)
 -- ============================================================
 
 CREATE TABLE routes (
@@ -226,7 +245,7 @@ CREATE INDEX idx_routes_date        ON routes(route_date DESC);
 CREATE INDEX idx_routes_status      ON routes(status) WHERE status IN ('pending','in_progress');
 
 -- ============================================================
--- 8. PARADAS DE RUTA  (orden optimizado por el algoritmo)
+-- 9. PARADAS DE RUTA (Orden y estado dentro de la ruta)
 -- ============================================================
 
 CREATE TABLE route_stops (
@@ -254,7 +273,7 @@ CREATE INDEX idx_stops_pdv    ON route_stops(pdv_id);
 CREATE INDEX idx_stops_status ON route_stops(status, route_id);
 
 -- ============================================================
--- 9. VISITAS  (ejecución real en campo)
+-- 10. VISITAS (Ejecución real en el PDV)
 -- ============================================================
 
 CREATE TABLE visits (
@@ -286,7 +305,7 @@ CREATE INDEX idx_visits_date        ON visits(visit_date DESC);
 CREATE INDEX idx_visits_status      ON visits(status) WHERE status = 'in_progress';
 
 -- ============================================================
--- 10. MICRO-TAREAS EJECUTADAS
+-- 11. MICRO-TAREAS EJECUTADAS
 -- ============================================================
 
 CREATE TABLE visit_microtasks (
@@ -312,7 +331,7 @@ CREATE INDEX idx_vmicrotasks_visit    ON visit_microtasks(visit_id);
 CREATE INDEX idx_vmicrotasks_task     ON visit_microtasks(microtask_id);
 
 -- ============================================================
--- 11. SOLICITUDES DE REPOSICIÓN
+-- 12. SOLICITUDES DE REPOSICIÓN
 -- ============================================================
 
 CREATE TABLE restock_requests (
@@ -340,7 +359,7 @@ CREATE INDEX idx_restock_status      ON restock_requests(status) WHERE status IN
 CREATE INDEX idx_restock_urgency     ON restock_requests(urgency, status);
 
 -- ============================================================
--- 12. HISTORIAL DE TIEMPOS REALES  (feedback loop / BI)
+-- 13. HISTORIAL DE TIEMPOS REALES  (feedback loop / BI)
 --     Vista materializada que agrega tiempos por PDV + tipo de tarea
 -- ============================================================
 
@@ -363,11 +382,8 @@ WITH DATA;
 
 CREATE UNIQUE INDEX ON mv_pdv_real_times(pdv_id);
 
--- Refrescar cada noche (o disparar manualmente tras cada cierre de ruta)
--- REFRESH MATERIALIZED VIEW CONCURRENTLY mv_pdv_real_times;
-
 -- ============================================================
--- 13. TRIGGER — actualizar updated_at automáticamente
+-- 14. TRIGGER — actualizar updated_at automáticamente
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION set_updated_at()
@@ -384,8 +400,7 @@ CREATE TRIGGER trg_pdvs_updated_at  BEFORE UPDATE ON pdvs
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 -- ============================================================
--- 14. FUNCIÓN HELPER — PDVs del día para un reponedor
---     Usada por el endpoint GET /replenisher/me/pdvs
+-- 15. FUNCIÓN HELPER — PDVs del día para un reponedor
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION get_pdvs_for_replenisher(
@@ -435,8 +450,7 @@ RETURNS TABLE (
 $$;
 
 -- ============================================================
--- 15. FUNCIÓN HELPER — Vecino más cercano (Nearest Neighbor TSP)
---     Genera el orden de paradas para la ruta del día
+-- 16. FUNCIÓN HELPER — Vecino más cercano (Nearest Neighbor TSP)
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION generate_route_nearest_neighbor(
@@ -465,7 +479,7 @@ BEGIN
 
     IF v_all_pdvs IS NULL THEN RETURN; END IF;
 
-    -- Punto de inicio: primer PDV en orden de código (simplificado; en prod usar ubicación del reponedor)
+    -- Punto de inicio: primer PDV en orden de código
     SELECT p.location INTO v_current_location
     FROM pdvs p WHERE p.id = v_all_pdvs[1];
 
@@ -498,7 +512,7 @@ END;
 $$;
 
 -- ============================================================
--- 16. VISTA — Dashboard del supervisor (tiempo real)
+-- 17. VISTA — Dashboard del supervisor
 -- ============================================================
 
 CREATE VIEW vw_supervisor_dashboard AS
@@ -531,7 +545,7 @@ CREATE VIEW vw_supervisor_dashboard AS
              r.total_pdvs, r.total_estimated_minutes;
 
 -- ============================================================
--- 17. SEED — Supervisores y reponedores del archivo de Venado
+-- 18. SEED — Supervisores y reponedores del archivo de Venado
 -- ============================================================
 
 INSERT INTO users (role, name, email, password_hash, internal_number, display_name) VALUES
@@ -557,7 +571,7 @@ SELECT
 FROM generate_series(1, 23) AS n;
 
 -- ============================================================
--- 18. SEED — Mercados del archivo de Venado
+-- 19. SEED — Mercados del archivo de Venado
 -- ============================================================
 
 INSERT INTO markets (name) VALUES
@@ -570,8 +584,7 @@ INSERT INTO markets (name) VALUES
     ('RODRIGUEZ'), ('VILLA FATIMA'), ('GARCILAZO'), ('TEJAR');
 
 -- ============================================================
--- 19. SEED — Muestra de PDVs reales del archivo (primeros 20)
---     Para el hackathon: cargar el resto con script ETL o CSV import
+-- 20. SEED — Muestra de PDVs reales del archivo (primeros 20)
 -- ============================================================
 
 -- Helper temporal para insertar PDVs fácilmente
@@ -624,7 +637,7 @@ SELECT seed_pdv('GV114','120906','ARCE','MAYORISTA',-16.5113081,-68.1238442,120,
 DROP FUNCTION seed_pdv;
 
 -- ============================================================
--- 20. ASIGNACIONES INICIALES  (basadas en el archivo de Venado)
+-- 21. ASIGNACIONES INICIALES  (basadas en el archivo de Venado)
 -- ============================================================
 
 -- Reponedor 1 → PDVs GV001–GV100 (SUPERVISOR 1 / REPONEDOR 1 del archivo)

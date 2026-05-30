@@ -17,6 +17,7 @@ async function runMigration() {
     const cleanupSql = `
       DROP MATERIALIZED VIEW IF EXISTS mv_pdv_real_times CASCADE;
       DROP TABLE IF EXISTS restock_requests CASCADE;
+      DROP TABLE IF EXISTS product_issues CASCADE;
       DROP TABLE IF EXISTS visit_microtasks CASCADE;
       DROP TABLE IF EXISTS visits CASCADE;
       DROP TABLE IF EXISTS route_stops CASCADE;
@@ -25,6 +26,7 @@ async function runMigration() {
       DROP TABLE IF EXISTS pdv_assignments CASCADE;
       DROP TABLE IF EXISTS pdvs CASCADE;
       DROP TABLE IF EXISTS client_types CASCADE;
+      DROP TABLE IF EXISTS product_categories CASCADE;
       DROP TABLE IF EXISTS markets CASCADE;
       DROP TABLE IF EXISTS users CASCADE;
       DROP TYPE IF EXISTS user_role CASCADE;
@@ -34,6 +36,7 @@ async function runMigration() {
       DROP TYPE IF EXISTS visit_status CASCADE;
       DROP TYPE IF EXISTS request_urgency CASCADE;
       DROP TYPE IF EXISTS request_status CASCADE;
+      DROP TYPE IF EXISTS issue_reason CASCADE;
     `;
     await client.query(cleanupSql);
 
