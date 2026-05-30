@@ -150,7 +150,8 @@ CREATE TABLE pdvs (
     weekly_frequency        SMALLINT        NOT NULL DEFAULT 1,
     monthly_frequency       SMALLINT        NOT NULL DEFAULT 4,
     is_active               BOOLEAN         NOT NULL DEFAULT TRUE,
-    notes                   TEXT,
+    drive_folder_url    TEXT,
+    notes               TEXT,
     created_at              TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ     NOT NULL DEFAULT NOW()
 );
@@ -321,8 +322,9 @@ CREATE TABLE visit_microtasks (
     ) STORED,
     completed       BOOLEAN     NOT NULL DEFAULT FALSE,
     -- URL en S3/Cloudinary de la foto evidencia
-    photo_url       TEXT,
+    drive_file_url  TEXT,
     notes           TEXT,
+    form_data       JSONB       DEFAULT '{}'::jsonb,
 
     CONSTRAINT uq_visit_microtask UNIQUE (visit_id, microtask_id)
 );
@@ -344,7 +346,7 @@ CREATE TABLE restock_requests (
     urgency             request_urgency  NOT NULL DEFAULT 'medium',
     status              request_status   NOT NULL DEFAULT 'pending',
     notes               TEXT,
-    photo_url           TEXT,
+    drive_file_url      TEXT,
     -- Revisión por supervisor
     reviewed_by         UUID             REFERENCES users(id),
     supervisor_notes    TEXT,
