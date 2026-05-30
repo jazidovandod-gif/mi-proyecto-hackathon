@@ -1,0 +1,7 @@
+# Archivos generados / temporales
+.DS_Store
+node_modules/
+
+# Archivos de configuración de MCP (contienen variables de entorno o rutas locales sensibles)
+.claude/.mcp.json
+.agents/mcp_config.json
